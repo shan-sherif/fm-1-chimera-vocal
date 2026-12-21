@@ -1,0 +1,87 @@
+# MIDI controllers (1.2.0). Every voice setting on a CC of its own (any channel), in fours as the FM-1's pages: a knob
+# on a controller moves it without the pages, the screen naming it; the body switched when it rests, gender and age
+# into BLENDED; an unmapped CC does nothing; CC 123 and 120 let go of the notes. Then REC: the USB port a host, a controller plugged in (its name), its
+# notes and CCs played, unplugged (its held note let go), REC back to the computer.
+#   python base/tools/build.py app --host; app/build/host/chimera_host app/tests/midi.txt app/build/host
+wait 400
+listen
+# CC 24 (SHAPE's K1, jaw): its full range, named on the screen; channel 5 as well as 1
+midi B0 18 7F
+wait 50
+said JAW
+expect knob4 240
+midi B4 18 00
+wait 50
+expect knob4 0
+expect dirty 1
+# CC 105 (SOURCE's K4, fry) half way; CC 106 (glide, a log knob) at the top
+midi B0 69 40
+midi B0 6A 7F
+wait 50
+expect knob15 50
+expect knob16 60
+# CC 115 (TONGUE's K1, forward) at the top
+midi B0 73 7F
+wait 50
+expect knob25 420
+# CC 114: the body (FEMALE in its second quarter), switched when it rests
+midi B0 72 28
+wait 50
+said FEMALE
+wait 600
+expect body 1
+expect bodysel 1
+# CC 112: gender, from FEMALE into BLENDED; down to 0: the male's share whole
+midi B0 70 00
+wait 50
+said GENDER
+wait 600
+expect bodysel 3
+expect gender 0
+expect age 0
+expect body 0
+# an unmapped CC: nothing
+midi B0 32 7F
+wait 50
+expect knob4 0
+# CC 123 (all notes off, any channel): a held MIDI note let go; CC 120 (all sound off) likewise, the voice cut
+midi 90 3C 64
+wait 50
+expect note 60
+midi B3 7B 00
+wait 50
+expect note -1
+midi 90 3E 64
+wait 50
+expect note 62
+midi B0 78 00
+wait 50
+expect note -1
+# REC: the USB port a host; a controller plugged in, named
+tap REC
+wait 50
+said USB
+expect usbhon 1
+expect usbh 1
+usbh plug Test_Keys_25
+wait 300
+expect usbh 2
+said CONNECTED
+# its note plays the voice, its knob (CC 20: vibrato) moves the setting
+usbh midi 90 3C 64
+wait 50
+expect note 60
+usbh midi B0 14 00
+wait 50
+expect knob0 0
+# unplugged with the note held: let go
+usbh unplug
+wait 100
+said UNPLUGGED
+expect note -1
+# REC: back to the computer
+tap REC
+wait 50
+said USB
+expect usbhon 0
+expect usbh 0

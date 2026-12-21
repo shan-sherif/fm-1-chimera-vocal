@@ -189,6 +189,11 @@ static volatile float xvib_target, xbend_target = 1.0f;   /* cents; the pitch's 
 static float xvib_now, xbend_now = 1.0f;     /* (the audio interrupt's) */
 static volatile uint8_t midi_prs, midi_mod;  /* MIDI in: the last aftertouch, the mod wheel (0..127) */
 static volatile int16_t midi_bend;           /* MIDI in: the pitch bend, -8192..8191 */
+/* MIDI in's controllers (1.2.0): each CC's latest value (any channel), and which have news; the main loop applies them
+ * (cc_apply), so a knob swept fast is one change a frame */
+static volatile uint8_t cc_val[128];
+static volatile uint32_t cc_new[4];
+static volatile uint8_t midi_off_req;        /* CC 123 all notes off (1), CC 120 all sound off (2): for the main loop */
 
 /* the seal (0.7.0, the fourth body): its creature voice and its control, the audio interrupt's; the main loop's
  * settings, gate and calls come through a mailbox (one struct, a flag; a call when its number changes) */
@@ -640,6 +645,13 @@ static void midi_in(void)                    /* audio interrupt: the packets tha
             midi_bend = (int16_t)((int32_t)(d1 | (d2 & 0x7Fu) << 7) - 8192);
         else if ((st & 0xF0u) == 0xB0u && d1 == 1u)   /* the mod wheel */
             midi_mod = (uint8_t)(d2 & 0x7Fu);
+        else if ((st & 0xF0u) == 0xB0u && (d1 == 120u || d1 == 123u)) {   /* all sound off / all notes off */
+            if (midi_off_req < (d1 == 120u ? 2u : 1u))
+                midi_off_req = (uint8_t)(d1 == 120u ? 2u : 1u);
+        } else if ((st & 0xF0u) == 0xB0u) {        /* another controller: for the main loop (the CC chart) */
+            cc_val[d1] = (uint8_t)(d2 & 0x7Fu);
+            cc_new[d1 >> 5] |= 1u << (d1 & 31u);
+        }
         else if ((st & 0xF0u) == 0xD0u)          /* channel pressure */
             midi_prs = (uint8_t)d1;
         else if ((st & 0xF0u) == 0xA0u)          /* poly aftertouch (the voice is one: the last one counts) */
@@ -2993,6 +3005,138 @@ static void expr_update(uint32_t keys)
     }
 }
 
+/* ------------------------------------------------------------- MIDI controllers --- */
+/* 1.2.0: every voice setting on a CC of its own, so a controller with enough knobs reaches them all without the pages.
+ * In fours as the FM-1's pages (K1-K4), on CCs MIDI leaves undefined; any channel; 0-127 over the setting's range */
+#define CC_BODY 114                           /* (the body: MALE, FEMALE, CHILD, BLENDED in quarters of 0-127) */
+static int8_t cc_knob(uint32_t cc)            /* the knob a CC moves (-1 none) */
+{
+    static const int8_t A[12] = {K_VIB, K_RATE, K_BREATHY, K_RING, K_JAW, K_LIPS, K_LARYNX, K_VELUM,
+                                 K_ROUND, K_PROT, K_ROOT, K_CURL};   /* CC 20-31: SING, SHAPE, MOUTH */
+    static const int8_t B[17] = {K_BREATH, K_PRESSED, K_ROUGH, K_FRY, K_GLIDE, K_SPEED, K_FALSE, K_BRIGHT,
+                                 K_FRONT, K_OPEN, K_GENDER, K_AGE, K_BODY, K_TBX, K_TBY, K_TTX, K_TTY};   /* CC 102-118 */
+    if (cc >= 20u && cc <= 31u)
+        return A[cc - 20u];
+    if (cc >= 102u && cc <= 118u)
+        return B[cc - 102u];
+    return -1;
+}
+
+static void cc_apply(uint32_t now)            /* the controllers' news since the last frame */
+{
+    uint32_t cc;
+    for (cc = 0; cc < 128u; cc++) {
+        const int8_t id = cc_knob(cc);
+        uint32_t v;
+        char t[16];
+        if (!(cc_new[cc >> 5] >> (cc & 31u) & 1u))
+            continue;
+        cc_new[cc >> 5] &= ~(1u << (cc & 31u));
+        v = cc_val[cc];
+        if (id < 0)
+            continue;
+        if (id == K_BODY) {                   /* the body: switched when the controller rests, as ALGORITHM */
+            const int b = (int)(v * 4u / 128u);
+            if (body_cur == BODY_SEAL)
+                continue;
+            body_pending = (int8_t)b;
+            body_turned_at = now;
+            if (b == BODY_BLENDED) {
+                body_label(kv[K_GENDER], kv[K_AGE], t);
+                app_say("BLENDED", t);
+            } else {
+                app_say("BODY", body_name(b));
+            }
+            continue;
+        }
+        if (id == K_GENDER || id == K_AGE) {  /* BLENDED's blend (from a body whole: BLENDED, from its place) */
+            const int body = body_pending >= 0 ? body_pending : (int)(kv[K_BODY] + 0.5f);
+            char bl[24];
+            if (body_cur == BODY_SEAL)
+                continue;
+            if (body != BODY_BLENDED) {
+                body_place(body, &kv[K_GENDER], &kv[K_AGE]);
+                kv[K_BODY] = (float)BODY_BLENDED;
+                body_pending = -1;
+            }
+            kv[id] = (float)v / 127.0f;
+            blend_pending = 1;
+            blend_turned_at = now;
+            body_label(kv[K_GENDER], kv[K_AGE], bl);
+            app_say(id == K_GENDER ? "GENDER" : "AGE", bl);
+            continue;
+        }
+        {
+            const knob_t *d = &KNOB[id];
+            const float u = (float)v / 127.0f;
+            kv[id] = d->log ? d->min * fm_exp2f(u * fm_log2f(d->max / d->min)) : d->min + (d->max - d->min) * u;
+            set_dirty = 1;
+            vp_send();
+            knob_text(id, t);
+            app_say(d->name, t);
+            ui.redraw = 1;
+        }
+    }
+}
+
+/* MIDI's held notes let go (a lost controller; CC 123, all notes off); `sound`: CC 120, all sound off, the voice's
+ * gestures cut at once too (as a mode change cuts the words') */
+static void midi_release(int sound)
+{
+    uint32_t n;
+    for (n = 0; n < 128u; n++)
+        if (midi_held[n >> 5] >> (n & 31u) & 1u) {
+            midi_held[n >> 5] &= ~(1u << (n & 31u));
+            live_off((int32_t)n);
+        }
+    midi_bend = 0;
+    midi_prs = 0;
+    midi_mod = 0;
+    if (sound) {
+        pend.n = pend.n_release = 0;
+        pend.clear = 1;
+        live.sounding = 0;
+        live.n_keys = 0;
+        voice_note = -1;
+        mb_post();
+    }
+}
+
+static void midi_off_poll(void)              /* main loop: CC 123 / CC 120 */
+{
+    const uint8_t r = midi_off_req;
+    if (!r)
+        return;
+    midi_off_req = 0;
+    midi_release(r == 2);
+}
+
+/* REC (1.2.0): the USB port a MIDI host (a controller plugged into the FM-1, through a powered hub or adapter: the
+ * FM-1 gives the port no power), and back to the computer. Not kept: every start is a device (the Studio, the
+ * installer find it) */
+static uint8_t usbh_on;
+static void usb_host_toggle(void)
+{
+    usbh_on = (uint8_t)!usbh_on;
+    plat_usb_host(usbh_on);
+    app_say("USB HOST", usbh_on ? "PLUG IN A CONTROLLER" : "OFF: COMPUTER");
+}
+
+static void usb_host_poll(void)               /* main loop: the host's news; a lost controller's notes let go */
+{
+    const int m = plat_usb_host_msg();
+    if (m == USBH_MSG_MIDI)
+        app_say("CONNECTED", plat_usb_host_name()[0] ? plat_usb_host_name() : "MIDI DEVICE");
+    else if (m == USBH_MSG_NOMIDI)
+        app_say("NOT MIDI", "NOT A MIDI DEVICE");
+    else if (m == USBH_MSG_LOW)
+        app_say("NO POWER", "USE A POWERED HUB");
+    else if (m == USBH_MSG_LOST)
+        app_say("UNPLUGGED", usbh_on ? "PLUG IN A CONTROLLER" : "");
+    if (plat_usb_lost())                      /* the session ended: what its notes held, released */
+        midi_release(0);
+}
+
 static void input(void)
 {
     static uint32_t snap_mask;               /* keys pressed with FX held: snapshots, not notes */
@@ -3008,6 +3152,9 @@ static void input(void)
     touch_poll();                            /* the sensed keys' presses, velocities and pressure */
     keys = touch_keys();
     expr_update(keys);
+    midi_off_poll();                         /* all notes off / all sound off (1.2.0) */
+    cc_apply(now);                           /* MIDI controllers' knobs (1.2.0), on every page */
+    usb_host_poll();
     if (ed.on) {                             /* the word editor: the keys type */
         ed_input(keys, btn, now);
         return;
@@ -3126,6 +3273,8 @@ static void input(void)
                 beat_open();
         } else if (k == B_REC && FM1B_BLE)
             ui.rec_t = plat_ms();                /* a press: on release (a hold switches Bluetooth) */
+        else if (k == B_REC)                     /* (1.2.0, no Bluetooth here) the USB port a MIDI host, and back */
+            usb_host_toggle();
         else if (k == B_GLO)                   /* the debug page (the timings) / the flat view */
             debug_toggle(); else if (k == B_PLAY && body_cur == BODY_SEAL) {   /* the seal: its call */
             seal_call(-1);
@@ -3233,7 +3382,7 @@ static void input(void)
     ui.keys = keys;
     ui.btn = btn;
     plat_glow(1);                            /* the unlit buttons glow, readable in the dark */
-    plat_leds(btn | (set_dirty ? 1u << B_SAVE : 0u) | (vowel_mode == 1 ? 1u << B_FX : 0u) | (vowel_mode == 2 ? 1u << B_ARP : 0u)
+    plat_leds(btn | (set_dirty ? 1u << B_SAVE : 0u) | (vowel_mode == 1 ? 1u << B_FX : 0u) | (vowel_mode == 2 ? 1u << B_ARP : 0u) | (usbh_on ? 1u << B_REC : 0u)
                   | (body_cur == BODY_SEAL ? 1u << B_LFO : 0u),
               keys | midi_keys(set.octave));     /* the keys pressed, and the notes MIDI in plays */
 }
@@ -4322,6 +4471,10 @@ int app_expect(const char *what, int *got)
         *got = (int)(ctl.target[CH_TB_X] * 100.0f + 0.5f);
     else if (!strcmp(what, "page"))
         *got = page;
+    else if (!strncmp(what, "knob", 4))     /* knobN: knob N's value (x100; the enum's order) */
+        *got = (int)(kv[atoi(what + 4) % NK] * 100.0f + (kv[atoi(what + 4) % NK] >= 0 ? 0.5f : -0.5f));
+    else if (!strcmp(what, "usbhon"))        /* REC: the USB port asked to be a host */
+        *got = usbh_on;
     else if (!strcmp(what, "anat"))          /* the anatomy's rate (control steps a run) */
         *got = anat_every;
     else if (!strcmp(what, "glo"))           /* the debug page shown */

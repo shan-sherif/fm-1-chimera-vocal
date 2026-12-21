@@ -40,6 +40,8 @@ same fix as [Felucca's](https://github.com/hugelton/Felucca/commit/f4cbb6a2a0a35
   an emulated FM-1 in the browser, and sends them to yours over USB. You can also type them on the FM-1 itself: EDIT
   opens the word editor, a letter a key.
 - [Install](install/) it from Chrome or Edge, with the FM-1 connected by USB.
+- Play it from a MIDI controller: every setting has its own CC, and from 1.2.0 a USB controller can plug straight
+  into the FM-1 (REC). The [Manual](manual/) has the chart.
 - The [Manual](manual/) explains the keys, the knobs and the screen.
 - The [Source](https://github.com/shan-sherif/fm-1-chimera-vocal): the voice's port is MIT (CHIMERA's licence), the
   firmware's platform MPL-2.0 (fm1-base's).

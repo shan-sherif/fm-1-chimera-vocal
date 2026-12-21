@@ -36,6 +36,7 @@ void app_say(const char *a, const char *b);   /* a short message on the screen a
 
 /* the Studio (web/studio.html): its SysEx, F0 7D 56 4F cmd ... F7 (app.c "words") */
 #define APP_SYSEX
+#define APP_USB_HOST_NAME                /* (1.2.0) a USB host controller's name, shown when it connects */
 int app_sysex(const uint8_t *p, uint32_t n);
 
 /* the host simulator's checks (host/plat_host.c "expect"): octave, wave, note (-1 none), dirty, turnsN */

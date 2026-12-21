@@ -45,7 +45,93 @@ In the beatbox (SEQ) MIDI notes play the pads of the keys they fall on; in the B
 pitch, and pitch bend bends it.
 
 The FM-1 itself has no mod wheel or pitch bend: these come from the controller. Every MIDI channel is listened to.
-(Bluetooth MIDI, and a USB keyboard plugged straight into the FM-1, aren't built into this firmware.)
+
+### Every setting on its own knob (CC chart)
+
+From 1.2.0 every voice setting answers a MIDI CC of its own, so a controller with enough knobs or faders reaches all
+of them without turning the FM-1's pages. They come in fours, in the same order as the FM-1's pages (K1-K4), on CC
+numbers MIDI leaves free; 0-127 covers the setting's whole range. The header shows the setting's name and value for
+a moment as it moves ("JAW 1.5"), whatever page is showing (even the beatbox's or the Bestiary's), and SAVE keeps it
+in the preset.
+
+| CCs | Page | First | Second | Third | Fourth |
+| --- | --- | --- | --- | --- | --- |
+| 20-23 | SING | Vibrato | Rate | Breathy | Ring |
+| 24-27 | SHAPE | Jaw | Lips | Larynx | Palate |
+| 28-31 | MOUTH | Round | Protrude | Root | Curl |
+| 102-105 | SOURCE | Breath | Pressed | Rough | Fry |
+| 106-109 | PLAY | Glide | Speed | F.folds | Bright |
+| 110-111 | VOWEL | Front | Open | | |
+| 112-114 | BODY | Gender | Age | Body | |
+| 115-118 | TONGUE | Forward | Height | Tip fwd | Tip up |
+
+- **Body (CC 114)** picks the body in quarters of its range: MALE (0-31), FEMALE (32-63), CHILD (64-95), BLENDED
+  (96-127). It switches when the controller stops moving, as ALGORITHM's turn does.
+- **Gender and age (CC 112, 113)** set BLENDED's blend; moved while a body whole is chosen, they switch to BLENDED from
+  that body's place, as SEL held with PRESET and SELECT does.
+- **Front and Open** shape the voice in VOWEL mode, **Forward to Tip up** in TONGUE mode; in another mode they are set
+  for when you switch to it.
+- Most controllers let you set each knob's CC number in their editor: set them to the chart's (a controller with
+  eight knobs might take 24-31, the mouth, or 20-23 and 102-105, the voice).
+
+### A controller plugged into the FM-1 (USB host)
+
+From 1.2.0 a USB MIDI keyboard or controller can plug straight into the FM-1, no computer needed. **REC** turns the
+FM-1's USB port into a host (REC lights) and back to the computer. The FM-1 gives the port no power, so connect the
+controller through a **powered USB hub** or a powered OTG adapter.
+
+- Press REC: "PLUG IN A CONTROLLER". Plug it in: "CONNECTED" and the controller's name.
+- Its notes, pitch bend, aftertouch, mod wheel and knobs (the chart above) work as from a computer.
+- Unplugged, the notes it was holding are let go. "NO POWER" means the hub or adapter isn't giving power; "NOT MIDI"
+  that the device plugged in isn't a MIDI one.
+- While the port is a host, a computer can't reach the FM-1 (no Studio, no installer): press REC again. The FM-1
+  always starts with its port for the computer.
+
+(Bluetooth MIDI isn't built into this firmware: the voice needs the memory.)
+
+### Everything MIDI in does
+
+All of it, from a computer over USB, the TRS jack, or a controller plugged into the FM-1; every channel is listened
+to.
+
+**Notes**
+
+| Where | A note |
+| --- | --- |
+| WORDS | Sings the next syllable of the word slot at the note's pitch, its velocity how strongly |
+| VOWEL, TONGUE | Plays the held shape at the note's pitch, its velocity the breath (the last note held sounds) |
+| Beatbox (SEQ) | Plays the pad of the key it falls on |
+| Bestiary (LFO) | Plays the creature at the note's pitch (folded into its range) |
+| SING page (ENV) | Nothing: the tune sings by itself |
+
+The keys a note falls on light up, at the current octave. The word editor doesn't stop MIDI notes (the FM-1's own keys
+type there).
+
+**Expression**
+
+| Message | What it does |
+| --- | --- |
+| Pitch bend | ±2 semitones, the human voice and the creatures |
+| Aftertouch (channel or polyphonic) | Up to 50 cents more vibrato while a note is held (the human voice) |
+| Mod wheel (CC 1) | Adds breath, from the Breathy setting up to fully breathy (the human voice) |
+
+**Controllers**
+
+| CCs | What they do |
+| --- | --- |
+| 20-31, 102-118 | Every voice setting ([the chart](#every-setting-on-its-own-knob-cc-chart)), on every page; the header names each as it moves. In the Bestiary the body's CCs (112-114) are ignored |
+| 123 (all notes off) | Lets go of every note MIDI holds (DAWs send it on stop, controllers on their panic button) |
+| 120 (all sound off) | The same, and cuts what the voice is singing at once |
+| 0, 2-19, 32-101, 119, 121, 122, 124-127 | Nothing (left free: DAWs and controllers use some for bank, volume, pan, expression) |
+
+**System**
+
+| Message | What it does |
+| --- | --- |
+| SysEx from the Studio | The word slots, which slot sings, speak a slot (USB from a computer) |
+| fm1-base's SysEx | The installer and backups |
+| Clock, active sensing | Ignored |
+| Program change | Ignored |
 
 ## The buttons
 
@@ -61,6 +147,7 @@ The FM-1 itself has no mod wheel or pitch bend: these come from the controller. 
 | ENV | Sings the word slot on one of CHIMERA's tunes ([below](#tunes)). From 0.8.0. |
 | SEQ | The beatbox and back: the keys become CHIMERA's drum sounds, with a step sequencer ([below](#beatbox)). From 0.7.0. |
 | LFO | The Bestiary (the seal, the songbird, the alligator or the elephant) and back to the human voice ([below](#bestiary)). Its light is on in the Bestiary. From 0.7.0. |
+| REC | The USB port a MIDI host, for a controller plugged into the FM-1 (through a powered hub), and back to the computer ([below](#a-controller-plugged-into-the-fm-1-usb-host)). Its light is on while it's a host. From 1.2.0. |
 | GLO | The debug page (the cores' timings) and back. From 0.8.0 it also opens over the beatbox and the SING page, to see their load while they play. |
 
 ## The knobs

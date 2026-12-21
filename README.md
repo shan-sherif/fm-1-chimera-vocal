@@ -80,6 +80,10 @@ speaks and beatboxes, and a seal's, a songbird's, an alligator's and an elephant
 - **MIDI in** plays the voice as the keys do, and lights the keys its notes fall on. From a MIDI controller,
   aftertouch deepens the vibrato (as pressing harder on a key does), the **mod wheel** (CC1) adds breath, and
   **pitch bend** bends ±2 semitones ([the manual](app/docs/MANUAL.md#playing-from-a-midi-controller)).
+- **Every setting on its own CC** (1.2.0): a controller with enough knobs reaches all the voice's settings without the
+  pages, in fours as the FM-1's pages (CC 20-31 and 102-118; the chart in [the manual](app/docs/MANUAL.md#every-setting-on-its-own-knob-cc-chart)).
+- **USB host** (REC, 1.2.0): a USB MIDI keyboard or controller plugged straight into the FM-1 (through a powered hub),
+  no computer needed.
 
 The [manual](app/docs/MANUAL.md) has the keys, buttons and knobs in full.
 
@@ -95,6 +99,8 @@ gestures). Words come from the Studio or are typed on the FM-1.
 
 ## To do
 
+- **MIDI learn:** the CC chart is fixed (1.2.0). If players ask, MIDI learn could let any controller knob take any
+  setting: hold a button, turn the setting on the FM-1, move the controller's knob; saved.
 - **Sharper consonants:** the anatomy every 2nd control step (`ANAT_EVERY` in `app/app.c`; every 4th now). 0.8.0 made
   it 35 % faster (each outline segment's reciprocals once, the nearest chunks first), but every 2nd still peaks at 98 %
   of core 1 while it speaks (84 % while it sings), and the difference was hard to hear, in speech and in songs;
@@ -227,7 +233,8 @@ from gitee, Emscripten, CHIMERA's dictionary at a fixed commit) and deploys it t
 
 The simulator's tests (`app/tests/`): `silence`, `rest`, `words`, `pages`, `screens`, `studio` (the Studio's SysEx),
 `edit` (the word editor), `bodies` (male, female, child), `blend` (BLENDED: SEL with PRESET and SELECT, the blend kept beside the other bodies and in a preset),
-`tongue` (TONGUE: the tongue placed, the tip held, its pages), `anatomy` (the debug page's anatomy rates), `expression` (pressure, aftertouch, mod wheel, pitch bend),
+`tongue` (TONGUE: the tongue placed, the tip held, its pages), `anatomy` (the debug page's anatomy rates), `midi` (the CC chart, and USB host: a controller plugged in, played,
+unplugged), `expression` (pressure, aftertouch, mod wheel, pitch bend),
 `crack` (no crack where a nasal ends a word),
 `beat` (the beatbox: pads, a beat, step editing, saving), `seal` (the Bestiary's seal: keys, calls, settings),
 `bird` (the Bestiary's songbird: keys, calls, settings), `beasts` (the alligator and the elephant: keys, calls, the
